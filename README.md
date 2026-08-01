@@ -119,6 +119,12 @@ Sample log data is available in [sample_logs/demo.log](sample_logs/demo.log). De
 - `docs/` — safety guidance
 - `docker/` — container definitions
 
+## SOC automation additions
+
+CyberSentinel now also recognizes explainable endpoint and mail-gateway signals: encoded PowerShell, suspicious signed-binary proxy execution, credential-phishing links, and high-risk phishing attachments. It records an auditable playbook whenever an incident is opened, including escalation, evidence preservation, and simulated containment steps. The dashboard includes an observed MITRE ATT&CK heatmap.
+
+Email alerts are optional. To enable them, provide `ENABLE_EMAIL_NOTIFICATIONS=true`, `ALERT_EMAIL_TO`, `SMTP_HOST`, and `SMTP_FROM` (plus SMTP authentication settings if required). Keep credentials in your secret manager or local environment, never in this repository. Network blocks, account disablement, and host isolation stay simulated until you build and approve separate firewall/EDR/identity adapters.
+
 ## Next improvements
 
 Prioritise authentication and deployment hardening first, then rule quality and test coverage. The longer-term direction is in [ROADMAP.md](ROADMAP.md). Contributions should follow [CONTRIBUTING.md](CONTRIBUTING.md).

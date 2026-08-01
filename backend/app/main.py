@@ -11,11 +11,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .automation import email_notification, response_steps
 from .database import Base, engine, get_db
 from .detector import detect
 from .file_analysis import inspect_file
 from .intelligence import correlate, explain_finding, indicator_reputation, summarize_static_file
-from .models import FileAnalysis, Finding, Incident, IncidentFinding
+from .models import FileAnalysis, Finding, Incident, IncidentFinding, IncidentResponse
 
 app = FastAPI(title="CyberSentinel AI", version="0.2.0", description="Explainable, safe SOC learning lab")
 allowed_origins = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
@@ -62,6 +63,17 @@ manager = ConnectionManager()
 
 def serialize(model):
     return {column.name: getattr(model, column.name) for column in model.__table__.columns}
+
+
+def trigger_playbook(incident: Incident, findings: list[dict], db: Session) -> list[IncidentResponse]:
+    """Record safe response steps and optionally send a configured email alert."""
+    sources = list(dict.fromkeys(item["source_ip"] for item in findings if item.get("source_ip")))
+    responses = [IncidentResponse(incident_id=incident.id, **step) for step in response_steps(incident.severity, sources)]
+    email_status, email_detail = email_notification(serialize(incident))
+    responses.append(IncidentResponse(incident_id=incident.id, action_type="email_notification", target=os.getenv("ALERT_EMAIL_TO", "security mailbox"), status=email_status, detail=email_detail))
+    db.add_all(responses)
+    db.commit()
+    return responses
 
 
 async def read_limited(file: UploadFile, maximum: int, error: str) -> bytes:
@@ -151,12 +163,21 @@ def create_incident(request: IncidentRequest, db: Session = Depends(get_db)):
     db.add(incident)
     db.commit()
     db.refresh(incident)
-    return serialize(incident)
+    responses = trigger_playbook(incident, [], db)
+    return {**serialize(incident), "playbook": [serialize(item) for item in responses]}
 
 
 @app.get("/api/incidents")
 def list_incidents(db: Session = Depends(get_db)):
     return [serialize(row) for row in db.scalars(select(Incident).order_by(Incident.created_at.desc())).all()]
+
+
+@app.get("/api/incidents/{incident_id}/responses")
+def incident_responses(incident_id: int, db: Session = Depends(get_db)):
+    if not db.get(Incident, incident_id):
+        raise HTTPException(404, "Incident not found.")
+    rows = db.scalars(select(IncidentResponse).where(IncidentResponse.incident_id == incident_id).order_by(IncidentResponse.created_at.asc())).all()
+    return [serialize(row) for row in rows]
 
 
 @app.post("/api/incidents/correlate")
@@ -169,6 +190,7 @@ async def correlate_findings(request: CorrelationRequest, db: Session = Depends(
         raise HTTPException(404, "No findings are available to correlate.")
     chain = correlate(findings)
     incident = None
+    responses = []
     if request.create_incident and chain["correlation_status"] == "attack_chain_detected":
         incident = Incident(
             title="Correlated attack chain",
@@ -182,8 +204,9 @@ async def correlate_findings(request: CorrelationRequest, db: Session = Depends(
             db.add(IncidentFinding(incident_id=incident.id, finding_id=finding["id"]))
         db.commit()
         db.refresh(incident)
+        responses = trigger_playbook(incident, findings, db)
     await manager.broadcast({"type": "correlation_complete", "status": chain["correlation_status"]})
-    return {"attack_chain": chain, "incident": serialize(incident) if incident else None}
+    return {"attack_chain": chain, "incident": {**serialize(incident), "playbook": [serialize(item) for item in responses]} if incident else None}
 
 
 @app.get("/api/incidents/{incident_id}/analysis")
@@ -257,6 +280,21 @@ def overview(db: Session = Depends(get_db)):
         "top_source_ips": [{"ip": ip, "count": count} for ip, count in ips],
         "platform": {"mode": "safe learning lab", "dynamic_analysis": "external sandbox integration only", "ai": "transparent local explanations"},
     }
+
+
+@app.get("/api/mitre/heatmap")
+def mitre_heatmap(db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(Finding.mitre_id, Finding.mitre_name, Finding.severity, func.count(Finding.id))
+        .where(Finding.mitre_id.is_not(None))
+        .group_by(Finding.mitre_id, Finding.mitre_name, Finding.severity)
+    ).all()
+    heatmap: dict[str, dict] = {}
+    for technique_id, name, severity, count in rows:
+        cell = heatmap.setdefault(technique_id, {"id": technique_id, "name": name, "count": 0, "severity_counts": {}})
+        cell["count"] += count
+        cell["severity_counts"][severity] = count
+    return sorted(heatmap.values(), key=lambda item: item["count"], reverse=True)
 
 frontend_dist = Path(__file__).parent.parent.parent / "frontend" / "dist"
 if frontend_dist.exists():

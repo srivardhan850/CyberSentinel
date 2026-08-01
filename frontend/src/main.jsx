@@ -5,12 +5,12 @@ import "./styles.css";
 const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 function App() {
-  const [overview, setOverview] = useState(null), [findings, setFindings] = useState([]), [incidents, setIncidents] = useState([]);
+  const [overview, setOverview] = useState(null), [findings, setFindings] = useState([]), [incidents, setIncidents] = useState([]), [heatmap, setHeatmap] = useState([]);
   const [logText, setLogText] = useState(""), [message, setMessage] = useState(""), [chain, setChain] = useState(null);
   const [indicator, setIndicator] = useState(""), [intel, setIntel] = useState(null), [fileResult, setFileResult] = useState(null);
   const refresh = async () => {
-    const [a, b, c] = await Promise.all(["dashboard/overview", "findings", "incidents"].map(path => fetch(`${API}/api/${path}`)));
-    setOverview(await a.json()); setFindings(await b.json()); setIncidents(await c.json());
+    const [a, b, c, d] = await Promise.all(["dashboard/overview", "findings", "incidents", "mitre/heatmap"].map(path => fetch(`${API}/api/${path}`)));
+    setOverview(await a.json()); setFindings(await b.json()); setIncidents(await c.json()); setHeatmap(await d.json());
   };
   useEffect(() => {
     refresh().catch(() => setMessage("API is unavailable. Start the backend on port 8000."));
@@ -33,7 +33,8 @@ function App() {
     {chain && <AttackChain chain={chain}/>} 
     <section className="grid"><article><h2>3. Safe file triage</h2><p>Metadata and heuristic checks only. Uploaded files are never executed.</p><input type="file" onChange={triage}/>{fileResult && <div className="result"><strong>{fileResult.threat_score}/100 risk score</strong><p>{fileResult.analysis.summary}</p><SmallList title="Evidence" values={fileResult.analysis.evidence}/><SmallList title="Recommended actions" values={fileResult.analysis.recommended_actions}/></div>}</article><article><h2>4. Local indicator context</h2><p>Privacy-preserving heuristic enrichment, ready to connect to approved TI feeds.</p><form onSubmit={lookup}><input value={indicator} onChange={e=>setIndicator(e.target.value)} placeholder="IP, domain, or hash" required/><button>Check indicator</button></form>{intel && <div className="result"><strong className={`severity ${intel.reputation === "suspicious" ? "high" : "low"}`}>{intel.reputation}</strong><p>Risk score: {intel.risk_score}/100</p><p className="muted">{intel.note}</p></div>}</article></section>
     <section><h2>Explainable findings</h2><div className="table"><div className="row head"><span>Risk</span><span>Finding & plain-English explanation</span><span>Source</span><span>MITRE</span></div>{findings.map(f=><div className="row" key={f.id}><span className={`severity ${f.severity}`}>{f.severity}</span><span><strong>{f.title}</strong><small>{f.explanation?.plain_english}</small></span><code>{f.source_ip || "—"}</code><span>{f.mitre_id || "—"}<small>{f.mitre_name}</small></span></div>)}</div></section>
-    <section><h2>Incident workspace</h2>{incidents.length ? <div className="cards">{incidents.map(i=><article key={i.id}><span className={`severity ${i.severity}`}>{i.severity}</span><h3>{i.title}</h3><p>{i.description}</p><small>{i.response_action}</small><p><a className="report-link" href={`${API}/api/incidents/${i.id}/report.pdf`} target="_blank">Download PDF report</a></p></article>)}</div> : <p className="muted">Correlate two or more findings to open a simulated incident.</p>}</section>
+    <section><h2>MITRE ATT&amp;CK coverage heatmap</h2><p className="muted">Observed detections by technique; this is activity coverage, not a protection guarantee.</p>{heatmap.length ? <div className="heatmap">{heatmap.map(item=><div className={`heatcell ${Object.keys(item.severity_counts).includes("critical") ? "critical" : Object.keys(item.severity_counts).includes("high") ? "high" : "medium"}`} key={item.id}><code>{item.id}</code><strong>{item.count}</strong><small>{item.name}</small></div>)}</div> : <p className="muted">Analyze telemetry to populate ATT&amp;CK coverage.</p>}</section>
+    <section><h2>Incident workspace</h2>{incidents.length ? <div className="cards">{incidents.map(i=><article key={i.id}><span className={`severity ${i.severity}`}>{i.severity}</span><h3>{i.title}</h3><p>{i.description}</p><small>{i.response_action}</small><p><a className="report-link" href={`${API}/api/incidents/${i.id}/report.pdf`} target="_blank">Download PDF report</a></p><p><a className="report-link" href={`${API}/api/incidents/${i.id}/responses`} target="_blank">View playbook audit</a></p></article>)}</div> : <p className="muted">Correlate two or more findings to open a simulated incident.</p>}</section>
   </main>;
 }
 const Metric=({name,value})=><article className="metric"><p>{name}</p><strong>{value}</strong></article>;

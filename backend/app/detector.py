@@ -120,8 +120,28 @@ def detect(content: str) -> list[dict]:
             if re.search(pattern, event.path) and (title, event.ip, event.path) not in seen:
                 seen.add((title, event.ip, event.path))
                 findings.append(_finding(title, severity, event.ip, mitre_id, mitre_name, event.text))
+    # Endpoint and mail-gateway telemetry is frequently unstructured. These
+    # narrow rules provide leads, not a claim that malware was confirmed.
+    generic_checks = [
+        (r"(?i)(powershell(?:\.exe)?[^\n]*(?:-enc(?:odedcommand)?\s+|frombase64string))", "Encoded PowerShell execution", "high", "T1059.001", "PowerShell"),
+        (r"(?i)\b(?:mshta|regsvr32|rundll32)\.exe\b", "Suspicious signed-binary proxy execution", "high", "T1218", "System Binary Proxy Execution"),
+        (r"(?i)(?:phish(?:ing)?|credential[- ]?harvest|password[- ]?reset).*(?:https?://|link)", "Potential credential-phishing message", "high", "T1566.002", "Spearphishing Link"),
+        (r"(?i)(?:attachment|filename)=?[^\s]+\.(?:html?|hta|iso|img|lnk)\b", "Potential phishing attachment", "high", "T1566.001", "Spearphishing Attachment"),
+    ]
+    for line in content.splitlines():
+        source = _ip_from_text(line)
+        for pattern, title, severity, mitre_id, mitre_name in generic_checks:
+            key = (title, source, line[:200])
+            if re.search(pattern, line) and key not in seen:
+                seen.add(key)
+                findings.append(_finding(title, severity, source, mitre_id, mitre_name, line))
     return findings
 
 
 def _finding(title, severity, ip, mitre_id, mitre_name, evidence):
     return {"title": title, "severity": severity, "source_ip": ip, "mitre_id": mitre_id, "mitre_name": mitre_name, "evidence": evidence[:1000]}
+
+
+def _ip_from_text(text: str) -> str | None:
+    match = re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text)
+    return match.group(0) if match else None

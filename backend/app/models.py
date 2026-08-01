@@ -39,6 +39,18 @@ class IncidentFinding(Base):
     added_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class IncidentResponse(Base):
+    """An auditable response playbook step associated with an incident."""
+    __tablename__ = "incident_responses"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), index=True)
+    action_type: Mapped[str] = mapped_column(String(64))
+    target: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(32))
+    detail: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class FileAnalysis(Base):
     __tablename__ = "file_analyses"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

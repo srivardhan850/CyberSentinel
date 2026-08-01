@@ -15,3 +15,11 @@ def test_detects_port_scan_without_timestamps():
     )
     titles = {item["title"] for item in detect(logs)}
     assert "Port Scan detected" in titles
+
+
+def test_detects_phishing_and_endpoint_signals():
+    logs = """phishing credential-harvest link https://evil.example/login source=198.51.100.9
+    process=powershell.exe -EncodedCommand SQBFAFgA"""
+    titles = {item["title"] for item in detect(logs)}
+    assert "Potential credential-phishing message" in titles
+    assert "Encoded PowerShell execution" in titles
