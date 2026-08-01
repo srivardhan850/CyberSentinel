@@ -1,0 +1,16 @@
+# Safe, synthetic examples for CyberSentinel detection demonstrations.
+# They are telemetry strings only and do not execute any action.
+mail event=delivered source=198.51.100.44 phishing credential-harvest link https://example.invalid/login
+mail event=attachment filename=invoice.html source=198.51.100.44
+endpoint host=WS-07 process=powershell.exe -EncodedCommand REDACTED source=10.20.1.44
+endpoint host=WS-07 process=rundll32.exe source=10.20.1.44
+web source=203.0.113.50 request="GET /?next=http://169.254.169.254/latest/meta-data HTTP/1.1" status=400
+web source=203.0.113.51 request="GET /?q=${jndi:example} HTTP/1.1" status=400
+web source=203.0.113.52 request="GET /shell.php?cmd=redacted HTTP/1.1" status=404
+endpoint host=FS-02 process=vssadmin.exe delete shadows source=10.20.1.55
+endpoint host=DC-01 process=lsass.exe access denied source=10.20.1.61
+endpoint host=WS-11 process=schtasks.exe /create source=10.20.1.62
+endpoint host=WS-12 process=psexec.exe source=10.20.1.63
+dns source=10.20.1.64 dns_tunnel query_length=400
+proxy source=10.20.1.65 large_outbound_transfer bytes_out=100000000
+cloud source=198.51.100.80 AssumeRole unauthorized

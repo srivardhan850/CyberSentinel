@@ -125,6 +125,10 @@ CyberSentinel now also recognizes explainable endpoint and mail-gateway signals:
 
 Email alerts are optional. To enable them, provide `ENABLE_EMAIL_NOTIFICATIONS=true`, `ALERT_EMAIL_TO`, `SMTP_HOST`, and `SMTP_FROM` (plus SMTP authentication settings if required). Keep credentials in your secret manager or local environment, never in this repository. Network blocks, account disablement, and host isolation stay simulated until you build and approve separate firewall/EDR/identity adapters.
 
+## Sample attack telemetry
+
+Use `sample_logs/demo.log` for the original web, authentication, and firewall examples. Use `sample_logs/advanced_attack_scenarios.log` for safe synthetic examples of phishing, endpoint execution, cloud metadata access, command injection, web shells, ransomware indicators, credential dumping, persistence, remote services, DNS tunneling, outbound data transfer, and cloud identity anomalies. These samples are detection inputs only; none contain working payloads.
+
 ## Next improvements
 
 Prioritise authentication and deployment hardening first, then rule quality and test coverage. The longer-term direction is in [ROADMAP.md](ROADMAP.md). Contributions should follow [CONTRIBUTING.md](CONTRIBUTING.md).

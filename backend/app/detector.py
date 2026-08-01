@@ -7,6 +7,25 @@ APACHE = re.compile(r'(?P<ip>\S+) .*?\[(?P<time>[^\]]+)\] "(?P<method>\S+) (?P<p
 AUTH = re.compile(r"^(?P<time>[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2})?.*?(?:from\s+)?(?P<ip>(?:\d{1,3}\.){3}\d{1,3}).*(?:Failed password|authentication failure)|(?:Failed password|authentication failure).*?(?:from\s+)?(?P<ip_after>(?:\d{1,3}\.){3}\d{1,3})", re.I)
 FIREWALL = re.compile(r"^(?P<time>[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2})?.*?SRC=(?P<ip>(?:\d{1,3}\.){3}\d{1,3}).*?DPT=(?P<port>\d+)", re.I)
 
+# These are deliberately indicator-level detections. They identify telemetry
+# requiring investigation; they do not assert that a compromise occurred.
+SUSPICIOUS_RULES = [
+    (r"(?i)(powershell(?:\.exe)?[^\n]*(?:-enc(?:odedcommand)?\s+|frombase64string))", "Encoded PowerShell execution", "high", "T1059.001", "PowerShell"),
+    (r"(?i)\b(?:mshta|regsvr32|rundll32)\.exe\b", "Suspicious signed-binary proxy execution", "high", "T1218", "System Binary Proxy Execution"),
+    (r"(?i)(?:phish(?:ing)?|credential[- ]?harvest|password[- ]?reset).*(?:https?://|link)", "Potential credential-phishing message", "high", "T1566.002", "Spearphishing Link"),
+    (r"(?i)(?:attachment|filename)=?[^\s]+\.(?:html?|hta|iso|img|lnk)\b", "Potential phishing attachment", "high", "T1566.001", "Spearphishing Attachment"),
+    (r"(?i)(?:/latest/meta-data|169\.254\.169\.254|metadata\.google\.internal)", "Possible cloud metadata service access", "high", "T1552.005", "Cloud Instance Metadata API"),
+    (r"(?i)(?:\$\{jndi:|/bin/(?:sh|bash)\s+-c|;\s*(?:curl|wget)\b|\|\s*(?:curl|wget)\b)", "Possible command injection attempt", "high", "T1059", "Command and Scripting Interpreter"),
+    (r"(?i)(?:/shell\.php|/cmd\.aspx|(?:cmd|exec|system)=)", "Possible web shell request", "high", "T1505.003", "Web Shell"),
+    (r"(?i)\b(?:vssadmin|wbadmin)\.exe\b.*(?:delete|shadows|catalog)", "Potential ransomware recovery-inhibition command", "critical", "T1490", "Inhibit System Recovery"),
+    (r"(?i)(?:lsass\.exe.*(?:read|access)|mimikatz|sekurlsa)", "Potential credential-dumping indicator", "critical", "T1003", "OS Credential Dumping"),
+    (r"(?i)(?:schtasks(?:\.exe)?\s+/create|new-scheduledtask|\\currentversion\\run)", "Potential persistence mechanism", "high", "T1053.005", "Scheduled Task/Job"),
+    (r"(?i)(?:psexec(?:\.exe)?|winrs(?:\.exe)?|invoke-command)\b", "Potential remote service execution", "high", "T1021", "Remote Services"),
+    (r"(?i)(?:dns_tunnel|very_long_dns_query|query_length=(?:[1-9]\d{2,}|[1-9]\d{3,}))", "Possible DNS tunneling indicator", "medium", "T1071.004", "DNS"),
+    (r"(?i)(?:bytes_out=(?:[1-9]\d{7,}|[1-9]\d{8,})|large_outbound_transfer)", "Possible data exfiltration indicator", "high", "T1041", "Exfiltration Over C2 Channel"),
+    (r"(?i)(?:assumerole.*(?:denied|unauthorized)|imds.*token.*fail|cloudtrail.*consolelogin.*fail)", "Cloud identity access anomaly", "medium", "T1078.004", "Cloud Accounts"),
+]
+
 
 @dataclass
 class Event:
@@ -122,15 +141,9 @@ def detect(content: str) -> list[dict]:
                 findings.append(_finding(title, severity, event.ip, mitre_id, mitre_name, event.text))
     # Endpoint and mail-gateway telemetry is frequently unstructured. These
     # narrow rules provide leads, not a claim that malware was confirmed.
-    generic_checks = [
-        (r"(?i)(powershell(?:\.exe)?[^\n]*(?:-enc(?:odedcommand)?\s+|frombase64string))", "Encoded PowerShell execution", "high", "T1059.001", "PowerShell"),
-        (r"(?i)\b(?:mshta|regsvr32|rundll32)\.exe\b", "Suspicious signed-binary proxy execution", "high", "T1218", "System Binary Proxy Execution"),
-        (r"(?i)(?:phish(?:ing)?|credential[- ]?harvest|password[- ]?reset).*(?:https?://|link)", "Potential credential-phishing message", "high", "T1566.002", "Spearphishing Link"),
-        (r"(?i)(?:attachment|filename)=?[^\s]+\.(?:html?|hta|iso|img|lnk)\b", "Potential phishing attachment", "high", "T1566.001", "Spearphishing Attachment"),
-    ]
     for line in content.splitlines():
         source = _ip_from_text(line)
-        for pattern, title, severity, mitre_id, mitre_name in generic_checks:
+        for pattern, title, severity, mitre_id, mitre_name in SUSPICIOUS_RULES:
             key = (title, source, line[:200])
             if re.search(pattern, line) and key not in seen:
                 seen.add(key)
