@@ -1,0 +1,6 @@
+Aug 20 10:12:01 server-01 sshd[1234]: Failed password for admin from 192.0.2.50 port 51001 ssh2
+Aug 20 10:12:05 server-01 sshd[1235]: Failed password for admin from 192.0.2.50 port 51002 ssh2
+Aug 20 10:12:09 server-01 sshd[1236]: Failed password for admin from 192.0.2.50 port 51003 ssh2
+Aug 20 10:12:14 server-01 sshd[1237]: Failed password for admin from 192.0.2.50 port 51004 ssh2
+Aug 20 10:12:18 server-01 sshd[1238]: Failed password for admin from 192.0.2.50 port 51005 ssh2
+Aug 20 10:12:25 server-01 sshd[1239]: Accepted password for admin from 192.0.2.50 port 51006 ssh2

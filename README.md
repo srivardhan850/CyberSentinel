@@ -110,6 +110,10 @@ npm run build
 
 Sample log data is available in [sample_logs/demo.log](sample_logs/demo.log). Detection thresholds and mappings are documented in [rules/detections.md](rules/detections.md).
 
+Additional safe fixtures are available in `sample_logs/`: `linux_auth.log`, `firewall.log`, `suricata_eve.json`, and `cloudtrail.json`. Upload these from the dashboard or use `POST /api/logs/upload`. JSON event producers can send normalized events to `POST /api/ingest/events`.
+
+The platform stores normalized events, exposes MITRE coverage at `GET /api/mitre/coverage`, and prepares approval-gated simulated response actions for high-severity incidents. Email notification is opt-in; configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and `SOC_ALERT_EMAIL` before enabling it. Without these variables, notifications are recorded as skipped and no email is sent.
+
 ## Project layout
 
 - `backend/` — FastAPI service, SQLAlchemy models, detections, and tests

@@ -15,7 +15,9 @@ from .database import Base, engine, get_db
 from .detector import detect
 from .file_analysis import inspect_file
 from .intelligence import correlate, explain_finding, indicator_reputation, summarize_static_file
-from .models import FileAnalysis, Finding, Incident, IncidentFinding
+from .models import FileAnalysis, Finding, Incident, IncidentFinding, NormalizedEvent, NotificationLog, Playbook, ResponseAction
+from .normalization import parse_events
+from .response import ensure_default_playbooks, execute_playbooks, notify_incident
 
 app = FastAPI(title="CyberSentinel AI", version="0.2.0", description="Explainable, safe SOC learning lab")
 allowed_origins = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
@@ -24,6 +26,26 @@ app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credenti
 
 class LogRequest(BaseModel):
     content: str = Field(min_length=1, max_length=2_000_000)
+    source_type: str = Field(default="auto", max_length=40)
+
+
+class NormalizedEventRequest(BaseModel):
+    timestamp: datetime | None = None
+    source_type: str = Field(min_length=2, max_length=40)
+    event_type: str = Field(min_length=2, max_length=80)
+    action: str = Field(min_length=2, max_length=180)
+    source_ip: str | None = Field(default=None, max_length=64)
+    destination_ip: str | None = Field(default=None, max_length=64)
+    source_port: str | None = Field(default=None, max_length=16)
+    destination_port: str | None = Field(default=None, max_length=16)
+    username: str | None = Field(default=None, max_length=180)
+    hostname: str | None = Field(default=None, max_length=180)
+    indicator: str | None = Field(default=None, max_length=512)
+    raw_message: str = Field(min_length=1, max_length=4000)
+
+
+class EventBatchRequest(BaseModel):
+    events: list[NormalizedEventRequest] = Field(min_length=1, max_length=1000)
 
 
 class IncidentRequest(BaseModel):
@@ -78,6 +100,11 @@ async def read_limited(file: UploadFile, maximum: int, error: str) -> bytes:
 @app.on_event("startup")
 def startup():
     Base.metadata.create_all(bind=engine)
+    db = next(get_db())
+    try:
+        ensure_default_playbooks(db)
+    finally:
+        db.close()
 
 
 @app.get("/health")
@@ -85,8 +112,17 @@ def health():
     return {"status": "ok", "service": "CyberSentinel AI", "mode": "safe-static-analysis"}
 
 
+def store_normalized_events(events: list[dict], db: Session):
+    records = [NormalizedEvent(**event) for event in events]
+    db.add_all(records)
+    db.commit()
+    return records
+
+
 @app.post("/api/logs/analyze")
 async def analyze_logs(request: LogRequest, db: Session = Depends(get_db)):
+    normalized = parse_events(request.content, request.source_type)
+    store_normalized_events(normalized, db)
     detections = detect(request.content)
     stored = []
     for item in detections:
@@ -100,7 +136,7 @@ async def analyze_logs(request: LogRequest, db: Session = Depends(get_db)):
     for finding in findings:
         finding["explanation"] = explain_finding(finding)
     await manager.broadcast({"type": "findings_created", "count": len(findings)})
-    return {"events_processed": len(request.content.splitlines()), "findings_created": len(stored), "findings": findings, "correlation_preview": correlate(findings)}
+    return {"events_processed": len(request.content.splitlines()), "events_normalized": len(normalized), "findings_created": len(stored), "findings": findings, "correlation_preview": correlate(findings)}
 
 
 @app.post("/api/logs/upload")
@@ -109,6 +145,18 @@ async def upload_logs(file: UploadFile = File(...), db: Session = Depends(get_db
         raise HTTPException(400, "Upload a .log, .txt, or .json log file.")
     data = await read_limited(file, 2_000_000, "Log file exceeds the 2 MB MVP limit.")
     return await analyze_logs(LogRequest(content=data.decode("utf-8", errors="replace")), db)
+
+
+@app.post("/api/ingest/events")
+async def ingest_events(request: EventBatchRequest, db: Session = Depends(get_db)):
+    records = store_normalized_events([event.model_dump() for event in request.events], db)
+    await manager.broadcast({"type": "events_ingested", "count": len(records)})
+    return {"events_ingested": len(records), "source_types": sorted({event.source_type for event in request.events})}
+
+
+@app.post("/api/ingest/logs")
+async def ingest_logs(request: LogRequest, db: Session = Depends(get_db)):
+    return await analyze_logs(request, db)
 
 
 @app.get("/api/findings")
@@ -182,8 +230,48 @@ async def correlate_findings(request: CorrelationRequest, db: Session = Depends(
             db.add(IncidentFinding(incident_id=incident.id, finding_id=finding["id"]))
         db.commit()
         db.refresh(incident)
+        actions = execute_playbooks(db, incident)
+        notification = notify_incident(serialize(incident), actions)
+        db.add(NotificationLog(incident_id=incident.id, status=notification["status"], detail=notification.get("reason", notification.get("recipient", "Notification processed."))))
+        db.commit()
+    else:
+        actions = []
+        notification = {"status": "not_triggered"}
     await manager.broadcast({"type": "correlation_complete", "status": chain["correlation_status"]})
-    return {"attack_chain": chain, "incident": serialize(incident) if incident else None}
+    return {"attack_chain": chain, "incident": serialize(incident) if incident else None, "response_actions": actions, "notification": notification}
+
+
+@app.get("/api/mitre/coverage")
+def mitre_coverage(db: Session = Depends(get_db)):
+    rows = db.execute(select(Finding.mitre_id, Finding.mitre_name, Finding.severity, func.count(Finding.id)).where(Finding.mitre_id.is_not(None)).group_by(Finding.mitre_id, Finding.mitre_name, Finding.severity)).all()
+    coverage = {}
+    for technique_id, technique_name, severity, count in rows:
+        item = coverage.setdefault(technique_id, {"technique_id": technique_id, "technique_name": technique_name, "finding_count": 0, "severity_breakdown": {}})
+        item["finding_count"] += count
+        item["severity_breakdown"][severity] = count
+    return sorted(coverage.values(), key=lambda item: item["finding_count"], reverse=True)
+
+
+@app.get("/api/response-actions")
+def response_actions(db: Session = Depends(get_db)):
+    return [serialize(row) for row in db.scalars(select(ResponseAction).order_by(ResponseAction.created_at.desc()).limit(100)).all()]
+
+
+@app.get("/api/playbooks")
+def list_playbooks(db: Session = Depends(get_db)):
+    return [serialize(row) for row in db.scalars(select(Playbook).order_by(Playbook.name)).all()]
+
+
+@app.post("/api/incidents/{incident_id}/execute-playbooks")
+def run_playbooks(incident_id: int, db: Session = Depends(get_db)):
+    incident = db.get(Incident, incident_id)
+    if not incident:
+        raise HTTPException(404, "Incident not found.")
+    actions = execute_playbooks(db, incident)
+    notification = notify_incident(serialize(incident), actions)
+    db.add(NotificationLog(incident_id=incident.id, status=notification["status"], detail=notification.get("reason", notification.get("recipient", "Notification processed."))))
+    db.commit()
+    return {"incident_id": incident.id, "actions": actions, "notification": notification}
 
 
 @app.get("/api/incidents/{incident_id}/analysis")
@@ -255,6 +343,7 @@ def overview(db: Session = Depends(get_db)):
         "analyzed_files": db.scalar(select(func.count(FileAnalysis.id))) or 0,
         "severity_breakdown": {severity: count for severity, count in severity_rows},
         "top_source_ips": [{"ip": ip, "count": count} for ip, count in ips],
+        "normalized_event_count": db.scalar(select(func.count(NormalizedEvent.id))) or 0,
         "platform": {"mode": "safe learning lab", "dynamic_analysis": "external sandbox integration only", "ai": "transparent local explanations"},
     }
 

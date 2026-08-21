@@ -62,6 +62,14 @@ def correlate(findings: list[dict]) -> dict:
             "source": item.get("source_ip") or "unknown",
         })
     unique = list({technique["id"]: technique for technique in techniques}.values())
+    shared_sources = [
+        {"value": ip, "finding_count": count, "signal": "same source indicator"}
+        for ip, count in sources.items()
+        if count > 1
+    ]
+    signals = shared_sources[:]
+    if len(unique) > 1:
+        signals.append({"signal": "multiple MITRE techniques in one evidence set", "technique_count": len(unique)})
     max_severity = "critical" if any(x.get("severity") == "critical" for x in ordered) else "high" if any(x.get("severity") == "high" for x in ordered) else "medium"
     chain_ready = len(ordered) >= 2 or any(x.get("severity") == "high" for x in ordered)
     return {
@@ -70,6 +78,7 @@ def correlate(findings: list[dict]) -> dict:
         "severity": max_severity,
         "primary_sources": [{"value": ip, "events": count} for ip, count in sources.most_common(5)],
         "mitre_techniques": unique,
+        "correlation_signals": signals,
         "timeline": timeline,
         "recommended_actions": RECOMMENDATIONS[max_severity],
     }
