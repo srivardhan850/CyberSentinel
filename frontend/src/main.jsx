@@ -1,43 +1,78 @@
-import React, { useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
+import React,{useState,useEffect,useCallback} from "react";
+import {createRoot} from "react-dom/client";
 import "./styles.css";
+import "./soc/soc.css";
+import Overview from "./soc/Overview";
+import EventsPage from "./soc/Events";
+import AlertsPage from "./soc/Alerts";
+import SettingsPage from "./soc/Settings";
+import {MitrePage,IncidentsPage,ReportsPage,AuditPage} from "./soc/OtherPages";
+import {FilePanel,ThreatIntelligencePanel} from "./InvestigationPanels";
+import {EvidenceVaultPanel,AutomationPanel} from "./EvidenceAutomation";
+import {Icon,Notice,formatTime} from "./soc/ui";
 
-const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API=import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const PAGES=[
+  ["overview","Overview","Security metrics and recent activity","read"],
+  ["events","Events","Search normalized telemetry and import authorized exports","read"],
+  ["alerts","Alerts","Prioritize, validate and triage security findings","read"],
+  ["incidents","Incidents","Investigations, analyst ownership and response lifecycle","read"],
+  ["mitre","MITRE ATT&CK","Observed technique mappings and supporting findings","read"],
+  ["intelligence","Threat intelligence","Source-attributed IOC and reputation context","read"],
+  ["files","File analysis","Safe static inspection and saved analysis results","read"],
+  ["evidence","Evidence vault","Preserved evidence, integrity checks and custody history","operate"],
+  ["automation","Automation","Versioned workflows, approvals and execution history","operate"],
+  ["reports","Reports","Investigation reports and management snapshots","read"],
+  ["settings","Settings","Users, local detection controls and integrations","admin"],
+  ["audit","Audit logs","Security-relevant application activity","operate"]
+];
+const currentRoute=()=>window.location.hash.replace(/^#\/?/,"") || "overview";
 
 function App() {
-  const [overview, setOverview] = useState(null), [findings, setFindings] = useState([]), [incidents, setIncidents] = useState([]), [heatmap, setHeatmap] = useState([]);
-  const [logText, setLogText] = useState(""), [message, setMessage] = useState(""), [chain, setChain] = useState(null);
-  const [indicator, setIndicator] = useState(""), [intel, setIntel] = useState(null), [fileResult, setFileResult] = useState(null);
-  const refresh = async () => {
-    const [a, b, c, d] = await Promise.all(["dashboard/overview", "findings", "incidents", "mitre/heatmap"].map(path => fetch(`${API}/api/${path}`)));
-    setOverview(await a.json()); setFindings(await b.json()); setIncidents(await c.json()); setHeatmap(await d.json());
-  };
-  useEffect(() => {
-    refresh().catch(() => setMessage("API is unavailable. Start the backend on port 8000."));
-    const ws = new WebSocket(API.replace("http", "ws") + "/ws/dashboard");
-    ws.onmessage = () => refresh(); return () => ws.close();
-  }, []);
-  const analyze = async event => {
-    event.preventDefault(); const response = await fetch(`${API}/api/logs/analyze`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({content:logText})});
-    const data = await response.json(); setMessage(response.ok ? `Processed ${data.events_processed} events; created ${data.findings_created} explainable findings.` : data.detail);
-    if (response.ok) { setChain(data.correlation_preview); setLogText(""); refresh(); }
-  };
-  const correlate = async () => { const r = await fetch(`${API}/api/incidents/correlate`, {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"}); const d = await r.json(); setChain(d.attack_chain); setMessage(d.incident ? "Attack chain correlated and incident created." : "Correlation completed; gather more evidence before declaring an incident."); refresh(); };
-  const lookup = async e => { e.preventDefault(); const r = await fetch(`${API}/api/threat-intelligence/lookup?value=${encodeURIComponent(indicator)}`); setIntel(await r.json()); };
-  const triage = async e => { const file = e.target.files[0]; if (!file) return; const body = new FormData(); body.append("file", file); const r = await fetch(`${API}/api/files/analyze`, {method:"POST", body}); setFileResult(await r.json()); };
-  return <main>
-    <header><div><p className="eyebrow">EXPLAINABLE DEFENSIVE SECURITY LAB</p><h1>CyberSentinel AI</h1><p className="muted">A cohesive workflow for students, researchers, and small security teams.</p></div><span className="badge">Safe static analysis</span></header>
-    {message && <p className="notice">{message}</p>}
-    <section className="metrics"><Metric name="Findings" value={overview?.finding_count ?? "—"}/><Metric name="Open incidents" value={overview?.open_incidents ?? "—"}/><Metric name="Files triaged" value={overview?.analyzed_files ?? "—"}/></section>
-    <section className="grid"><article><h2>1. Analyze security logs</h2><p>Detect and explain common web and authentication attacks.</p><form onSubmit={analyze}><textarea value={logText} onChange={e=>setLogText(e.target.value)} required placeholder="Paste Apache, Nginx, or Linux authentication logs…"/><button>Analyze & explain</button></form></article><article><h2>2. Correlate attack chain</h2><p>Link findings into a transparent incident timeline and MITRE mapping.</p><button onClick={correlate}>Correlate findings</button>{overview?.top_source_ips?.length ? <ul>{overview.top_source_ips.map(x=><li key={x.ip}><code>{x.ip}</code><span>{x.count} findings</span></li>)}</ul> : <p className="muted">No source indicators yet.</p>}</article></section>
-    {chain && <AttackChain chain={chain}/>} 
-    <section className="grid"><article><h2>3. Safe file triage</h2><p>Metadata and heuristic checks only. Uploaded files are never executed.</p><input type="file" onChange={triage}/>{fileResult && <div className="result"><strong>{fileResult.threat_score}/100 risk score</strong><p>{fileResult.analysis.summary}</p><SmallList title="Evidence" values={fileResult.analysis.evidence}/><SmallList title="Recommended actions" values={fileResult.analysis.recommended_actions}/></div>}</article><article><h2>4. Local indicator context</h2><p>Privacy-preserving heuristic enrichment, ready to connect to approved TI feeds.</p><form onSubmit={lookup}><input value={indicator} onChange={e=>setIndicator(e.target.value)} placeholder="IP, domain, or hash" required/><button>Check indicator</button></form>{intel && <div className="result"><strong className={`severity ${intel.reputation === "suspicious" ? "high" : "low"}`}>{intel.reputation}</strong><p>Risk score: {intel.risk_score}/100</p><p className="muted">{intel.note}</p></div>}</article></section>
-    <section><h2>Explainable findings</h2><div className="table"><div className="row head"><span>Risk</span><span>Finding & plain-English explanation</span><span>Source</span><span>MITRE</span></div>{findings.map(f=><div className="row" key={f.id}><span className={`severity ${f.severity}`}>{f.severity}</span><span><strong>{f.title}</strong><small>{f.explanation?.plain_english}</small></span><code>{f.source_ip || "—"}</code><span>{f.mitre_id || "—"}<small>{f.mitre_name}</small></span></div>)}</div></section>
-    <section><h2>MITRE ATT&amp;CK coverage heatmap</h2><p className="muted">Observed detections by technique; this is activity coverage, not a protection guarantee.</p>{heatmap.length ? <div className="heatmap">{heatmap.map(item=><div className={`heatcell ${Object.keys(item.severity_counts).includes("critical") ? "critical" : Object.keys(item.severity_counts).includes("high") ? "high" : "medium"}`} key={item.id}><code>{item.id}</code><strong>{item.count}</strong><small>{item.name}</small></div>)}</div> : <p className="muted">Analyze telemetry to populate ATT&amp;CK coverage.</p>}</section>
-    <section><h2>Incident workspace</h2>{incidents.length ? <div className="cards">{incidents.map(i=><article key={i.id}><span className={`severity ${i.severity}`}>{i.severity}</span><h3>{i.title}</h3><p>{i.description}</p><small>{i.response_action}</small><p><a className="report-link" href={`${API}/api/incidents/${i.id}/report.pdf`} target="_blank">Download PDF report</a></p><p><a className="report-link" href={`${API}/api/incidents/${i.id}/responses`} target="_blank">View playbook audit</a></p></article>)}</div> : <p className="muted">Correlate two or more findings to open a simulated incident.</p>}</section>
-  </main>;
+  const [session,setSession]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const request=useCallback(async(url,options={})=>{
+    const response=await fetch(url,{...options,headers:{...options.headers,Authorization:`Bearer ${session?.access_token || ""}`}});
+    if(response.status===401){setSession(null);throw new Error("Session expired. Sign in again.");}return response;
+  },[session?.access_token]);
+  async function login(e){e.preventDefault();if(busy)return;setBusy(true);setError("");try{const r=await fetch(`${API}/api/auth/login`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(new FormData(e.currentTarget)))});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==="string" ? data.detail : "Check your credentials.");setSession(data);}catch(e){setError(e.message);}finally{setBusy(false);}}
+  async function logout(){try{await request(`${API}/api/auth/logout`,{method:"POST"});}catch{}finally{setSession(null);}}
+  if(!session)return <main className="login-screen"><div className="login-brand"><span className="brand-symbol">CS</span><p>CYBERSENTINEL AI 2.0</p></div><article className="login"><p className="eyebrow">SECURITY OPERATIONS CENTER</p><h1>Welcome back.</h1><p className="muted">Sign in to your defensive security workspace.</p><form onSubmit={login}><label>Username<input name="username" required autoComplete="username"/></label><label>Password<input name="password" type="password" required autoComplete="current-password"/></label><button disabled={busy}>{busy ? "Signing in..." : "Sign in to workspace"}</button></form><Notice error={error}/><p className="login-note">Authorized lab use ? Static analysis ? Simulated host response</p></article></main>;
+  return <Dashboard session={session} request={request} logout={logout}/>;
 }
-const Metric=({name,value})=><article className="metric"><p>{name}</p><strong>{value}</strong></article>;
-const SmallList=({title,values=[]})=><><h4>{title}</h4><ul className="compact">{values.map(x=><li key={x}>{x}</li>)}</ul></>;
-function AttackChain({chain}) { return <section className="chain"><div><p className="eyebrow">ATTACK CHAIN</p><h2>{chain.correlation_status === "attack_chain_detected" ? "Potential incident detected" : "More evidence required"}</h2><p>{chain.summary}</p></div><div className="timeline">{chain.timeline.map((x,i)=><div className="event" key={i}><span>{new Date(x.time).toLocaleTimeString()}</span><strong>{x.event}</strong><small>{x.source} · {x.severity}</small></div>)}</div><div><h3>MITRE ATT&CK</h3>{chain.mitre_techniques.map(t=><p className="mitre" key={t.id}><code>{t.id}</code> {t.name}</p>)}<SmallList title="Recommended actions" values={chain.recommended_actions}/></div></section> }
+
+function Dashboard({session,request,logout}) {
+  const [route,setRoute]=useState(currentRoute),[tick,setTick]=useState(0),[data,setData]=useState(null),[incidents,setIncidents]=useState([]),[findings,setFindings]=useState([]),[heatmap,setHeatmap]=useState([]),[message,setMessage]=useState(""),[connection,setConnection]=useState("connecting"),[menuOpen,setMenuOpen]=useState(false);
+  const operate=session.user.role!=="viewer",admin=session.user.role==="administrator";
+  const [pageId,queryString=""]=route.split("?");const config=PAGES.find(p=>p[0]===pageId) || PAGES[0];const page=config[0],params=new URLSearchParams(queryString);
+  const allowed=config[3]==="read" || config[3]==="operate" && operate || config[3]==="admin" && admin;
+  const navigate=useCallback(path=>{window.location.hash=`/${path}`;setMenuOpen(false);},[]);
+  const refresh=useCallback(async()=>{
+    try {const paths=["dashboard/overview","incidents?limit=200","findings?limit=200","mitre/heatmap"],responses=await Promise.all(paths.map(p=>request(`${API}/api/${p}`)));if(responses.some(r=>!r.ok))throw new Error("Unable to refresh workspace data.");const [a,b,c,d]=await Promise.all(responses.map(r=>r.json()));setData(a);setIncidents(b);setFindings(c);setHeatmap(d);setTick(t=>t+1);setMessage("");}catch(e){setMessage(e.message);}
+  },[request]);
+  useEffect(()=>{const change=()=>setRoute(currentRoute());window.addEventListener("hashchange",change);return()=>window.removeEventListener("hashchange",change);},[]);
+  useEffect(()=>{refresh();const poll=setInterval(refresh,30000);let ws,heartbeat,reconnect,stopped=false;
+    function connect(){setConnection("connecting");ws=new WebSocket(API.replace(/^http/,"ws")+"/ws/dashboard");ws.onopen=()=>{ws.send(session.access_token);setConnection("connected");heartbeat=setInterval(()=>{if(ws.readyState===WebSocket.OPEN)ws.send("ping");},20000);};ws.onmessage=refresh;ws.onclose=()=>{clearInterval(heartbeat);if(!stopped){setConnection("polling");reconnect=setTimeout(connect,5000);}};ws.onerror=()=>setConnection("polling");}connect();
+    return()=>{stopped=true;clearInterval(poll);clearInterval(heartbeat);clearTimeout(reconnect);ws?.close();};
+  },[refresh,session.access_token]);
+  const common={api:API,request,tick,onChanged:refresh,user:session.user,incidents,findings,navigate,operate};
+  let content;
+  if(!allowed)content=<section className="empty-state"><h2>Access restricted</h2><p>Your role does not permit this workspace. API permissions are enforced independently.</p><button onClick={()=>navigate("overview")}>Return to overview</button></section>;
+  else switch(page){
+    case "overview":content=<Overview data={data} navigate={navigate}/>;break;
+    case "events":content=<EventsPage {...common}/>;break;
+    case "alerts":content=<AlertsPage {...common} key={route} technique={params.get("technique") || ""} initialAlertId={params.get("alert") || null}/>;break;
+    case "incidents":content=<IncidentsPage {...common} key={route} initialCaseId={params.get("case") || ""}/>;break;
+    case "mitre":content=<MitrePage heatmap={heatmap} navigate={navigate}/>;break;
+    case "intelligence":content=<ThreatIntelligencePanel {...common}/>;break;
+    case "files":content=<FilePanel {...common} canOperate={operate}/>;break;
+    case "evidence":content=<EvidenceVaultPanel {...common}/>;break;
+    case "automation":content=<AutomationPanel {...common}/>;break;
+    case "reports":content=<ReportsPage {...common}/>;break;
+    case "settings":content=<SettingsPage {...common}/>;break;
+    case "audit":content=<AuditPage {...common}/>;break;
+  }
+  return <div className={`soc-shell ${menuOpen ? "menu-open" : ""}`}><a className="skip-link" href="#workspace-content" onClick={e=>{e.preventDefault();document.getElementById("workspace-content")?.focus();}}>Skip to content</a><aside className="soc-sidebar"><a className="soc-brand" href="#/overview"><span className="brand-symbol">CS</span><span><strong>CyberSentinel<span className="brand-ai"> AI</span></strong><small>SECURITY OPERATIONS</small></span></a><p className="nav-group-title">WORKSPACE</p><nav aria-label="SOC pages">{PAGES.map(([id,title,desc,access])=>{const permitted=access==="read" || access==="operate" && operate || access==="admin" && admin;return <a key={id} href={`#/${id}`} aria-current={page===id ? "page" : undefined} aria-disabled={!permitted} className={`nav-link ${page===id ? "selected" : ""} ${!permitted ? "restricted" : ""}`} onClick={e=>{if(!permitted){e.preventDefault();setMessage("Your role cannot access this workspace.");}setMenuOpen(false);}}><Icon name={id}/><span>{title}</span>{!permitted ? <small>Restricted</small> : id==="alerts" && data?.open_alerts>0 ? <small className="nav-count">{data.open_alerts}</small> : null}</a>;})}</nav><div className="sidebar-bottom"><span className="safe-mark">SIMULATION-FIRST LAB</span><p>Local evidence. Explainable findings.<br/>Human-reviewed response.</p><small>CyberSentinel AI 2.0</small></div></aside>
+    <div className="soc-body"><header className="soc-topbar"><div><button className="menu-toggle secondary" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(!menuOpen)}>Menu</button><span className="breadcrumb">Workspace <span>/</span> <strong>{config[1]}</strong></span></div><div className="topbar-account"><span className={`connection-label ${connection}`}>{connection==="connected" ? "Live updates" : connection==="polling" ? "Polling fallback" : "Connecting"}</span><span className="user-avatar">{session.user.username.slice(0,2).toUpperCase()}</span><span><strong>{session.user.username}</strong><small>{session.user.role.replaceAll("_"," ")}</small></span><button className="secondary" onClick={logout}>Sign out</button></div></header><main id="workspace-content" tabIndex={-1} className="soc-main"><div className="soc-page-heading"><div><h1>{config[1]}</h1><p>{config[2]}</p></div><div><small>{data ? `Updated ${formatTime(data.generated_at)}` : "Awaiting backend data"}</small><button className="secondary" onClick={refresh}>Refresh</button></div></div><Notice error={message}/><div className="page-content" key={page}>{content}</div></main></div>
+  </div>;
+}
 createRoot(document.getElementById("root")).render(<App/>);

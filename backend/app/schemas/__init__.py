@@ -1,0 +1,1 @@
+"""CyberSentinel schemas package."""

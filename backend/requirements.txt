@@ -5,3 +5,8 @@ python-multipart==0.0.20
 pydantic==2.10.4
 reportlab==4.2.5
 pytest==8.3.4
+argon2-cffi==25.1.0
+httpx==0.28.1
+scikit-learn==1.7.2
+pefile==2024.8.26
+yara-python==4.5.4

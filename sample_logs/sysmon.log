@@ -1,0 +1,2 @@
+sysmon timestamp=2026-08-20T10:30:00 source=10.0.0.44 host=WS-07 user=student event=process_create image=powershell.exe command_line="powershell.exe -EncodedCommand REDACTED"
+sysmon timestamp=2026-08-20T10:30:15 source=10.0.0.44 host=WS-07 user=student event=network_connection image=powershell.exe dest_ip=198.51.100.80 dest_port=443

@@ -1,0 +1,6 @@
+{"source": "windows_security", "event_id": 4624, "record_id": 1, "timestamp": "2026-01-01T10:00:01Z", "host": "lab-host", "data": {"IpAddress": "192.0.2.10", "TargetUserName": "student", "CommandLine": ""}}
+{"source": "windows_security", "event_id": 4625, "record_id": 2, "timestamp": "2026-01-01T10:00:02Z", "host": "lab-host", "data": {"IpAddress": "192.0.2.10", "TargetUserName": "student", "CommandLine": ""}}
+{"source": "windows_security", "event_id": 4688, "record_id": 3, "timestamp": "2026-01-01T10:00:03Z", "host": "lab-host", "data": {"IpAddress": "192.0.2.10", "TargetUserName": "student", "CommandLine": "notepad.exe"}}
+{"source": "windows_security", "event_id": 4720, "record_id": 4, "timestamp": "2026-01-01T10:00:04Z", "host": "lab-host", "data": {"IpAddress": "192.0.2.10", "TargetUserName": "student", "CommandLine": ""}}
+{"source": "windows_security", "event_id": 4698, "record_id": 5, "timestamp": "2026-01-01T10:00:05Z", "host": "lab-host", "data": {"IpAddress": "192.0.2.10", "TargetUserName": "student", "CommandLine": ""}}
+{"source": "windows_security", "event_id": 1102, "record_id": 6, "timestamp": "2026-01-01T10:00:06Z", "host": "lab-host", "data": {"IpAddress": "192.0.2.10", "TargetUserName": "student", "CommandLine": ""}}

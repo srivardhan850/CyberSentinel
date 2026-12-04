@@ -1,0 +1,10 @@
+[run]
+branch = True
+source = backend/app
+relative_files = True
+
+[report]
+show_missing = True
+
+[json]
+output = benchmarks/coverage.json

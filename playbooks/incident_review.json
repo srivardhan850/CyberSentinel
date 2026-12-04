@@ -1,0 +1,11 @@
+{
+  "name": "incident_review",
+  "version": 1,
+  "mode": "simulation",
+  "steps": [
+    {"action_type": "escalate", "target": "SOC queue", "status": "queued", "detail": "Create an analyst escalation with correlated evidence."},
+    {"action_type": "contain_indicator", "target": "{targets}", "status": "pending_approval", "severities": ["high", "critical"], "detail": "Await administrator approval for simulation; no block is made."},
+    {"action_type": "isolate_host", "target": "affected endpoint", "status": "pending_approval", "severities": ["critical"], "detail": "Await administrator approval for simulation; no host is isolated."},
+    {"action_type": "preserve_evidence", "target": "{targets}", "status": "simulated", "detail": "Preserve relevant logs before containment changes."}
+  ]
+}

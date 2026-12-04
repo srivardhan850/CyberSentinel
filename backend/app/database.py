@@ -4,7 +4,7 @@ from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/cybershield.db")
+from .config import DATABASE_URL
 if DATABASE_URL.startswith("sqlite"):
     Path("data").mkdir(exist_ok=True)
 
@@ -24,4 +24,3 @@ def get_db():
         yield db
     finally:
         db.close()
-

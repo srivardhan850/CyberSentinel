@@ -3,6 +3,9 @@ WORKDIR /app
 COPY backend/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend /app/backend
+COPY rules /app/rules
+COPY playbooks /app/playbooks
+COPY sample_logs/wazuh_alerts.json /app/sample_logs/wazuh_alerts.json
 WORKDIR /app/backend
 RUN mkdir -p data uploads
 RUN addgroup --system app && adduser --system --ingroup app app && chown -R app:app /app

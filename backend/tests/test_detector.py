@@ -1,6 +1,6 @@
 import pytest
 
-from app.detector import detect
+from app.detector import detect, parse_logs
 
 
 def test_detects_brute_force_and_sqli():
@@ -41,3 +41,25 @@ def test_detects_phishing_and_endpoint_signals():
 ])
 def test_detects_extended_attack_indicators(telemetry, expected_title):
     assert expected_title in {item["title"] for item in detect(telemetry)}
+
+
+def test_normalizes_suricata_and_sysmon_style_events():
+    events = parse_logs('''{"timestamp":"2026-08-20T10:40:12.123456+0000","event_type":"alert","src_ip":"198.51.100.20","dest_ip":"10.0.0.15","dest_port":80}
+sysmon timestamp=2026-08-20T10:30:00 source=10.0.0.44 host=WS-07 user=student event=process_create image=powershell.exe -EncodedCommand REDACTED''')
+    assert events[0].source == "suricata"
+    assert events[0].src_ip == "198.51.100.20"
+    assert events[0].dest_port == "80"
+    assert events[1].source == "sysmon"
+    assert events[1].host == "WS-07"
+
+
+def test_detects_json_ids_alert_and_firewall_port_scan():
+    ids = '{"timestamp":"2026-08-20T10:40:12.123456+0000","event_type":"alert","src_ip":"198.51.100.20","dest_ip":"10.0.0.15","dest_port":80}'
+    firewall = "\n".join(f"SRC=198.51.100.10 DST_PORT={port} ACTION=DENY" for port in range(20, 30))
+    assert "IDS/IPS alert" in {item["title"] for item in detect(ids)}
+    assert "Port Scan detected" in {item["title"] for item in detect(firewall)}
+
+
+def test_normalizes_linux_and_iso_firewall_timestamps():
+    events = parse_logs("Aug 20 10:12:01 server sshd[1]: Failed password for admin from 192.0.2.50\n2026-08-20T10:20:01 SRC=198.51.100.10 DST_PORT=443 ACTION=DENY")
+    assert all(event.timestamp is not None for event in events)

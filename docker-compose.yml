@@ -8,6 +8,13 @@ services:
     environment:
       DATABASE_URL: sqlite:///./data/cybershield.db
       UPLOAD_DIR: ./uploads
+      EVIDENCE_VAULT_DIR: /app/backend/data/evidence
+      TI_ENABLED_PROVIDERS: ${TI_ENABLED_PROVIDERS:-}
+      TI_CACHE_TTL_SECONDS: ${TI_CACHE_TTL_SECONDS:-3600}
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      OTX_API_KEY: ${OTX_API_KEY:-}
+      URLHAUS_AUTH_KEY: ${URLHAUS_AUTH_KEY:-}
     volumes:
       - cybershield-data:/app/backend/data
       - cybershield-uploads:/app/backend/uploads
